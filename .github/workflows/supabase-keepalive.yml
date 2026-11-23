@@ -5,12 +5,27 @@ on:
     - cron: '0 9 */5 * *'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   ping-supabase:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repozitorija
+        uses: actions/checkout@v4
+
       - name: Održavanje Supabase baze aktivnom
         run: |
           curl -f -s -o /dev/null -w "HTTP Status: %{http_code}\n" \
             -X GET "${{ secrets.SUPABASE_URL }}/rest/v1/postavke_vlasnik?select=id&limit=1" \
             -H "apikey: ${{ secrets.SUPABASE_KEY }}"
+
+      - name: Održavanje GitHub repozitorija aktivnim (sprječava 60-dnevnu pauzu)
+        run: |
+          date -u > .keepalive
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "Keep-alive ping" || exit 0
+          git push
