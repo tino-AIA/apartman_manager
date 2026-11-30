@@ -2,7 +2,8 @@ name: Supabase Keep-Alive
 
 on:
   schedule:
-    - cron: '0 9 */5 * *'
+    # Pokreće se svaka 3 dana u 08:00 UTC (1., 4., 7., 10., 13., 16., 19., 22., 25., 28. u mjesecu)
+    - cron: '0 8 */3 * *'
   workflow_dispatch:
 
 permissions:
@@ -15,13 +16,26 @@ jobs:
       - name: Checkout repozitorija
         uses: actions/checkout@v4
 
-      - name: Održavanje Supabase baze aktivnom
+      - name: Stvarna aktivnost na Supabase bazi (Upis i brisanje)
         run: |
-          curl -f -s -o /dev/null -w "HTTP Status: %{http_code}\n" \
-            -X GET "${{ secrets.SUPABASE_URL }}/rest/v1/postavke_vlasnik?select=id&limit=1" \
+          # 1. Čitanje iz baze (budući da je RLS aktivan, radi i bez posebne dozvole za pisanje)
+          curl -f -s -o /dev/null -w "GET Status: %{http_code}\n" \
+            -X GET "${{ secrets.SUPABASE_URL }}/rest/v1/postavke_vlasnik?select=*&limit=1" \
+            -H "apikey: ${{ secrets.SUPABASE_KEY }}" \
+            -H "Cache-Control: no-cache"
+
+          # 2. Pokušaj upisa i trenutnog brisanja testnog zapisa u tablicu boravci (ostavlja trag u Postgres logovima)
+          curl -s -o /dev/null -w "POST Status: %{http_code}\n" \
+            -X POST "${{ secrets.SUPABASE_URL }}/rest/v1/boravci" \
+            -H "apikey: ${{ secrets.SUPABASE_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{"id": "keepalive_ping_test", "apartman_naziv": "TEST", "prezime_ime": "PING"}'
+
+          curl -s -o /dev/null -w "DELETE Status: %{http_code}\n" \
+            -X DELETE "${{ secrets.SUPABASE_URL }}/rest/v1/boravci?id=eq.keepalive_ping_test" \
             -H "apikey: ${{ secrets.SUPABASE_KEY }}"
 
-      - name: Održavanje GitHub repozitorija aktivnim (sprječava 60-dnevnu pauzu)
+      - name: Održavanje GitHub repozitorija aktivnim
         run: |
           date -u > .keepalive
           git config user.name "github-actions[bot]"
